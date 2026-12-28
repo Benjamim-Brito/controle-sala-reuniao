@@ -1,5 +1,5 @@
 import ReservationDetailsModal from "./ReservationDetailsModal";
-import ConfirmModal from "../ConfirmModal/ConfirmModal";
+import CancelReservationModal from "../CancelReservationModal/CancelReservationModal";
 
 /**
  * Detalhes da reserva já ligados ao fluxo de ações
@@ -32,13 +32,8 @@ export default function ManagedReservationDetails({ reserva, onClose, flow }) {
         onExtend={(r, horaFim) => executar(flow.extendReservation, r, horaFim)}
         changingStatus={flow.changingStatus}
       />
-      <ConfirmModal
-        open={!!flow.cancelTarget}
-        title="Cancelar reserva?"
-        description="A reserva sairá da agenda ativa, mas permanecerá disponível no histórico."
-        confirmLabel="Cancelar reserva"
-        cancelLabel="Voltar"
-        danger
+      <CancelReservationModal
+        reserva={flow.cancelTarget}
         loading={flow.cancelling}
         onConfirm={flow.confirmCancel}
         onClose={flow.closeCancelConfirm}

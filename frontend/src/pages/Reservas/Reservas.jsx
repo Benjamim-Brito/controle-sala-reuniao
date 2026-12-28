@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Search, Eye, Pencil, Ban, ListChecks } from "lucide-react";
+import { Plus, Search, Eye, Pencil, Ban, ListChecks, Repeat } from "lucide-react";
 import Header from "../../components/Header/Header";
 import { StatusBadge, EmpresaBadge } from "../../components/StatusBadge/StatusBadge";
 import EmptyState from "../../components/EmptyState/EmptyState";
 import ReservationModal from "../../components/ReservationModal/ReservationModal";
 import ConflictModal from "../../components/ConflictModal/ConflictModal";
-import ConfirmModal from "../../components/ConfirmModal/ConfirmModal";
+import CancelReservationModal from "../../components/CancelReservationModal/CancelReservationModal";
 import ReservationDetailsModal from "../../components/ReservationDetailsModal/ReservationDetailsModal";
 import AjusteHorario from "../../components/AjusteHorario/AjusteHorario";
 import { useReservas } from "../../hooks/useReservas";
@@ -13,6 +13,7 @@ import { useReservationFlow } from "../../hooks/useReservationFlow";
 import { useIsMobile } from "../../hooks/useMediaQuery";
 import { formatDateBR, formatTime, isReservationPast } from "../../utils/date";
 import { STATUS } from "../../utils/status";
+import { descreverSerie } from "../../utils/recorrencia";
 import "./Reservas.css";
 
 export default function Reservas({ onOpenMobileMenu }) {
@@ -167,6 +168,7 @@ export default function Reservas({ onOpenMobileMenu }) {
               <div className="gp-reservas-card-top">
                 <span className="gp-reservas-card-date">
                   {formatDateBR(r.data)} · {formatTime(r.hora_inicio)}–{formatTime(r.hora_fim)}
+                  {r.serie_id && <Repeat size={12} className="gp-table-serie" aria-label="Reserva que se repete" />}
                 </span>
                 <StatusBadge status={r.status} size="sm" />
               </div>
@@ -220,7 +222,16 @@ export default function Reservas({ onOpenMobileMenu }) {
             <tbody>
               {filtradas.map((r) => (
                 <tr key={r.id}>
-                  <td>{formatDateBR(r.data)}</td>
+                  <td>
+                    <span className="gp-table-data">
+                      {formatDateBR(r.data)}
+                      {r.serie_id && (
+                        <span className="gp-table-serie" title={descreverSerie(r.serie_tipo, r.data)}>
+                          <Repeat size={13} aria-label={descreverSerie(r.serie_tipo, r.data)} />
+                        </span>
+                      )}
+                    </span>
+                  </td>
                   <td>
                     <div className="gp-table-horario">
                       {formatTime(r.hora_inicio)}–{formatTime(r.hora_fim)}
@@ -291,13 +302,8 @@ export default function Reservas({ onOpenMobileMenu }) {
         onUsePriority={flow.usePriority}
         loading={flow.submitting}
       />
-      <ConfirmModal
-        open={!!flow.cancelTarget}
-        title="Cancelar reserva?"
-        description="A reserva sairá da agenda ativa, mas permanecerá disponível no histórico."
-        confirmLabel="Cancelar reserva"
-        cancelLabel="Voltar"
-        danger
+      <CancelReservationModal
+        reserva={flow.cancelTarget}
         loading={flow.cancelling}
         onConfirm={flow.confirmCancel}
         onClose={flow.closeCancelConfirm}

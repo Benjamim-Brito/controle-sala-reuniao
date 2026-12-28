@@ -604,3 +604,195 @@ test("estender recusa horário anterior ao fim atual", async () => {
 
     assert.equal(menor.status, 400);
 });
+
+/* ================= Reservas recorrentes (séries) ================= */
+
+const somarDias = (iso, dias) => {
+    const d = new Date(`${iso}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + dias);
+    return d.toISOString().slice(0, 10);
+};
+
+const criarSerie = (data, tipo, ate, extra = {}) =>
+    api("POST", "/reservas/serie", {
+        ...reserva(data, "09:00", "10:00", "GREEN"),
+        ...extra,
+        recorrencia: { tipo, ate, ...(extra.recorrencia || {}) }
+    });
+
+const daSerie = async (serieId) => {
+    const [linhas] = await db.query(
+        "SELECT * FROM reservas WHERE serie_id = ? ORDER BY data",
+        [serieId]
+    );
+    return linhas;
+};
+
+test("série semanal cria uma reserva por semana", async () => {
+    const r = await criarSerie(FUTURO, "SEMANAL", somarDias(FUTURO, 28));
+
+    assert.equal(r.status, 201);
+    assert.equal(r.body.criadas.length, 5);
+    assert.deepEqual(r.body.puladas, []);
+
+    const linhas = await daSerie(r.body.serie_id);
+
+    assert.deepEqual(
+        linhas.map((l) => l.data),
+        [0, 7, 14, 21, 28].map((d) => somarDias(FUTURO, d))
+    );
+    assert.ok(linhas.every((l) => l.serie_tipo === "SEMANAL" && l.status === "AGENDADA"));
+});
+
+test("série pula datas ocupadas e datas desmarcadas", async () => {
+    await criar(somarDias(FUTURO, 7), "09:30", "10:30", "MV");
+
+    const r = await criarSerie(FUTURO, "SEMANAL", somarDias(FUTURO, 21), {
+        recorrencia: { excluir: [somarDias(FUTURO, 14)] }
+    });
+
+    assert.equal(r.status, 201);
+    assert.deepEqual(
+        r.body.criadas.map((c) => c.data),
+        [FUTURO, somarDias(FUTURO, 21)]
+    );
+    assert.deepEqual(r.body.puladas.map((p) => p.data), [somarDias(FUTURO, 7)]);
+});
+
+test("série sem nenhuma data livre não cria nada", async () => {
+    await criar(FUTURO, "09:00", "10:00", "MV");
+
+    const r = await criarSerie(FUTURO, "SEMANAL", somarDias(FUTURO, 3));
+
+    assert.equal(r.status, 409);
+    assert.equal(r.body.erro, "SERIE_SEM_DATAS_LIVRES");
+});
+
+test("série valida tipo e limite de 1 ano", async () => {
+    assert.equal((await criarSerie(FUTURO, "ANUAL", somarDias(FUTURO, 30))).status, 400);
+    assert.equal((await criarSerie(FUTURO, "MENSAL", somarDias(FUTURO, 400))).status, 400);
+    assert.equal((await criarSerie(FUTURO, "MENSAL", somarDias(FUTURO, -1))).status, 400);
+});
+
+test("prévia da série mostra datas livres e ocupadas sem gravar", async () => {
+    await criar(somarDias(FUTURO, 7), "09:00", "10:00", "GREEN");
+
+    const r = await api("POST", "/reservas/serie/previa", {
+        ...reserva(FUTURO, "09:00", "10:00", "MV"),
+        recorrencia: { tipo: "SEMANAL", ate: somarDias(FUTURO, 14) }
+    });
+
+    assert.equal(r.status, 200);
+    assert.deepEqual(
+        r.body.datas.map((d) => d.situacao),
+        ["livre", "ocupada", "livre"]
+    );
+
+    const [[{ total }]] = await db.query("SELECT COUNT(*) AS total FROM reservas");
+    assert.equal(total, 1);
+});
+
+test("cancelar só esta data mantém o resto da série", async () => {
+    const r = await criarSerie(FUTURO, "SEMANAL", somarDias(FUTURO, 14));
+    const [primeira, segunda] = r.body.criadas;
+
+    const c = await api("PATCH", `/reservas/${segunda.id}/cancelar`, { escopo: "esta" });
+
+    assert.equal(c.status, 200);
+    assert.deepEqual(
+        (await daSerie(r.body.serie_id)).map((l) => l.status),
+        ["AGENDADA", "CANCELADA", "AGENDADA"]
+    );
+    assert.equal(await status(primeira.id), "AGENDADA");
+});
+
+test("cancelar esta e as próximas não mexe nas anteriores", async () => {
+    const r = await criarSerie(FUTURO, "SEMANAL", somarDias(FUTURO, 21));
+
+    const c = await api("PATCH", `/reservas/${r.body.criadas[2].id}/cancelar`, {
+        escopo: "seguintes"
+    });
+
+    assert.equal(c.body.canceladas, 2);
+    assert.deepEqual(
+        (await daSerie(r.body.serie_id)).map((l) => l.status),
+        ["AGENDADA", "AGENDADA", "CANCELADA", "CANCELADA"]
+    );
+});
+
+test("cancelar a série toda registra quem cancelou", async () => {
+    const r = await criarSerie(FUTURO, "SEMANAL", somarDias(FUTURO, 14));
+
+    const c = await api("PATCH", `/reservas/${r.body.criadas[1].id}/cancelar`, {
+        escopo: "todas"
+    });
+
+    assert.equal(c.body.canceladas, 3);
+
+    const linhas = await daSerie(r.body.serie_id);
+    assert.ok(linhas.every((l) => l.status === "CANCELADA" && l.cancelado_por === USUARIO));
+});
+
+test("editar esta e as próximas muda o horário só a partir dela", async () => {
+    const r = await criarSerie(FUTURO, "SEMANAL", somarDias(FUTURO, 14));
+    const segunda = r.body.criadas[1];
+
+    const e = await api("PUT", `/reservas/${segunda.id}`, {
+        ...reserva(segunda.data, "14:00", "15:30", "GREEN", { responsavel: "Novo" }),
+        escopo: "seguintes"
+    });
+
+    assert.equal(e.status, 200);
+    assert.equal(e.body.atualizadas, 2);
+
+    const linhas = await daSerie(r.body.serie_id);
+    assert.deepEqual(
+        linhas.map((l) => `${l.hora_inicio.slice(0, 5)} ${l.responsavel}`),
+        ["09:00 Teste", "14:00 Novo", "14:00 Novo"]
+    );
+});
+
+test("editar a série com conflito em uma data não altera nada", async () => {
+    const r = await criarSerie(FUTURO, "SEMANAL", somarDias(FUTURO, 14));
+
+    await criar(somarDias(FUTURO, 14), "14:00", "15:00", "MV");
+
+    const e = await api("PUT", `/reservas/${r.body.criadas[0].id}`, {
+        ...reserva(FUTURO, "14:00", "15:00", "GREEN"),
+        escopo: "seguintes"
+    });
+
+    assert.equal(e.status, 409);
+    assert.equal(e.body.erro, "SERIE_CONFLITO");
+    assert.deepEqual(e.body.ocupadas.map((o) => o.data), [somarDias(FUTURO, 14)]);
+
+    const linhas = await daSerie(r.body.serie_id);
+    assert.ok(linhas.every((l) => l.hora_inicio.startsWith("09:00")));
+});
+
+test("editar a série não deixa mudar o dia", async () => {
+    const r = await criarSerie(FUTURO, "SEMANAL", somarDias(FUTURO, 7));
+
+    const e = await api("PUT", `/reservas/${r.body.criadas[0].id}`, {
+        ...reserva(somarDias(FUTURO, 1), "09:00", "10:00", "GREEN"),
+        escopo: "seguintes"
+    });
+
+    assert.equal(e.status, 400);
+});
+
+test("editar só esta data de uma série funciona como reserva comum", async () => {
+    const r = await criarSerie(FUTURO, "SEMANAL", somarDias(FUTURO, 7));
+
+    const e = await api("PUT", `/reservas/${r.body.criadas[0].id}`, {
+        ...reserva(somarDias(FUTURO, 1), "11:00", "12:00", "GREEN")
+    });
+
+    assert.equal(e.status, 200);
+
+    const linhas = await daSerie(r.body.serie_id);
+    assert.deepEqual(
+        linhas.map((l) => `${l.data} ${l.hora_inicio.slice(0, 5)}`),
+        [`${somarDias(FUTURO, 1)} 11:00`, `${somarDias(FUTURO, 7)} 09:00`]
+    );
+});

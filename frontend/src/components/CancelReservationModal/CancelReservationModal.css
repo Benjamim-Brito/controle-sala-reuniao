@@ -1,0 +1,50 @@
+.gp-cancel-escopo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 16px;
+  text-align: left;
+}
+.gp-cancel-serie {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--accent-strong);
+  margin-bottom: 2px;
+}
+.gp-cancel-opcao {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: var(--gp-radius-sm);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: border-color var(--gp-transition), background var(--gp-transition);
+}
+.gp-cancel-opcao:hover {
+  border-color: var(--border-strong);
+}
+.gp-cancel-opcao.is-active {
+  border-color: var(--gp-status-conflito);
+  background: var(--gp-status-conflito-bg);
+}
+.gp-cancel-opcao input {
+  margin-top: 3px;
+  accent-color: var(--gp-status-conflito);
+}
+.gp-cancel-opcao span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.gp-cancel-opcao strong {
+  font-size: 0.86rem;
+  color: var(--text-primary);
+}
+.gp-cancel-opcao small {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}

@@ -116,3 +116,15 @@
   color: var(--text-secondary);
   white-space: nowrap;
 }
+
+.gp-table-data {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.gp-table-serie {
+  display: inline-flex;
+  color: var(--accent-strong);
+  margin-left: 4px;
+  vertical-align: -2px;
+}

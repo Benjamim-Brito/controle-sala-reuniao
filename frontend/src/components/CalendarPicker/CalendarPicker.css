@@ -1,0 +1,234 @@
+.gp-cal {
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--gp-radius-md);
+  padding: 14px 12px 12px;
+  user-select: none;
+}
+.gp-cal.is-locked .gp-cal-day:not(.is-selected) {
+  opacity: 0.55;
+}
+
+.gp-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.gp-cal-title {
+  font-family: var(--gp-font-display);
+  font-size: 0.98rem;
+  color: var(--text-primary);
+}
+.gp-cal-title span {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.gp-cal-nav {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--gp-radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background var(--gp-transition), color var(--gp-transition);
+}
+.gp-cal-nav:hover {
+  background: var(--bg-hover);
+  color: var(--accent-strong);
+}
+
+.gp-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+}
+.gp-cal-dow {
+  text-align: center;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  padding: 2px 0 6px;
+}
+.gp-cal-dow.is-weekend {
+  opacity: 0.7;
+}
+
+.gp-cal-day {
+  position: relative;
+  aspect-ratio: 1;
+  min-height: 34px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background var(--gp-transition), border-color var(--gp-transition), transform 120ms ease;
+}
+.gp-cal-day:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+.gp-cal-day:active:not(:disabled) {
+  transform: scale(0.94);
+}
+.gp-cal-day:disabled {
+  cursor: default;
+}
+.gp-cal-day.is-weekend {
+  color: var(--text-secondary);
+}
+.gp-cal-day.is-outside {
+  color: var(--text-muted);
+  opacity: 0.55;
+}
+.gp-cal-day.is-past {
+  color: var(--text-muted);
+  opacity: 0.45;
+}
+.gp-cal-day.is-today {
+  border-color: var(--accent);
+}
+.gp-cal-day.is-today::after {
+  content: "hoje";
+  position: absolute;
+  top: 2px;
+  font-size: 0.5rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--accent-strong);
+}
+.gp-cal-day.is-today .gp-cal-num {
+  margin-top: 6px;
+}
+
+/* Datas da repetição */
+.gp-cal-day.is-serie {
+  background: var(--gp-empresa-green-bg);
+  color: var(--accent-strong);
+  border-color: rgba(62, 233, 141, 0.45);
+}
+.gp-cal-day.is-ocupada {
+  background: var(--gp-status-conflito-bg);
+  color: var(--gp-status-conflito);
+  border-color: rgba(214, 69, 69, 0.35);
+}
+.gp-cal-day.is-ocupada .gp-cal-num,
+.gp-cal-day.is-passada .gp-cal-num {
+  text-decoration: line-through;
+}
+.gp-cal-day.is-passada {
+  color: var(--text-muted);
+  border-color: var(--border-strong);
+  border-style: dashed;
+}
+.gp-cal-day.is-excluida {
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px dashed var(--border-strong);
+}
+.gp-cal-day.is-excluida .gp-cal-num {
+  text-decoration: line-through;
+}
+
+/* Data escolhida (primeira da série) */
+.gp-cal-day.is-selected,
+.gp-cal-day.is-selected:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--text-on-accent);
+  border-color: var(--accent);
+  box-shadow: 0 6px 16px rgba(62, 233, 141, 0.35);
+}
+.gp-cal-day.is-selected.is-today::after {
+  color: var(--text-on-accent);
+}
+
+/* Pontinhos: reservas já existentes no dia */
+.gp-cal-dots {
+  position: absolute;
+  bottom: 4px;
+  display: flex;
+  gap: 2px;
+}
+.gp-cal-dot {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+}
+.gp-cal-dot-green {
+  background: var(--gp-green-deep);
+}
+.gp-cal-dot-mv {
+  background: var(--gp-empresa-mv);
+}
+.gp-cal-dot-externo {
+  background: var(--gp-empresa-externo);
+}
+.gp-cal-day.is-selected .gp-cal-dot {
+  background: var(--text-on-accent);
+}
+
+.gp-cal-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+.gp-cal-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.gp-cal-key i {
+  display: inline-block;
+}
+.gp-cal-key-serie,
+.gp-cal-key-ocupada,
+.gp-cal-key-excluida {
+  width: 11px;
+  height: 11px;
+  border-radius: 4px;
+}
+.gp-cal-key-serie {
+  background: var(--gp-empresa-green-bg);
+  border: 1px solid rgba(62, 233, 141, 0.6);
+}
+.gp-cal-key-ocupada {
+  background: var(--gp-status-conflito-bg);
+  border: 1px solid rgba(214, 69, 69, 0.45);
+}
+.gp-cal-key-excluida {
+  border: 1px dashed var(--border-strong);
+}
+.gp-cal-back {
+  margin-left: auto;
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--accent-strong);
+  cursor: pointer;
+}
+.gp-cal-back:hover {
+  text-decoration: underline;
+}

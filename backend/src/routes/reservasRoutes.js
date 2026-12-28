@@ -11,6 +11,10 @@ router.post("/", reservasController.criarReserva);
 
 router.post("/prioridade", reservasController.aplicarPrioridade);
 
+router.post("/serie/previa", reservasController.previaSerie);
+
+router.post("/serie", reservasController.criarSerie);
+
 router.put("/:id", reservasController.editarReserva);
 
 router.patch("/:id/standby", reservasController.pausarReserva);

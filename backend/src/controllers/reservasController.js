@@ -1,5 +1,12 @@
+const { randomUUID } = require("node:crypto");
+
 const db = require("../../db");
 const { comTransacao } = require("../../db");
+const {
+    TIPOS_RECORRENCIA,
+    dataLimite,
+    gerarDatas
+} = require("../utils/recorrencia");
 
 const EMPRESAS_VALIDAS = ["GREEN", "MV", "EXTERNO"];
 
@@ -143,8 +150,12 @@ const jaComecou = (data, horaInicio, agora) =>
 */
 const buscarConflitos = async (
     conexao,
-    { data, hora_inicio, hora_fim, ignorarId = null }
+    { data, hora_inicio, hora_fim, ignorarId = null, ignorarIds = [] }
 ) => {
+    const ignorar = [...ignorarIds, ignorarId].filter(
+        (valor) => valor !== null && valor !== undefined
+    );
+
     const [conflitos] = await conexao.query(
         `
             SELECT *
@@ -153,10 +164,12 @@ const buscarConflitos = async (
             AND status = 'AGENDADA'
             AND hora_inicio < ?
             AND hora_fim > ?
-            AND (? IS NULL OR id != ?)
+            ${ignorar.length > 0 ? "AND id NOT IN (?)" : ""}
             ORDER BY hora_inicio ASC
         `,
-        [data, hora_fim, hora_inicio, ignorarId, ignorarId]
+        ignorar.length > 0
+            ? [data, hora_fim, hora_inicio, ignorar]
+            : [data, hora_fim, hora_inicio]
     );
 
     return conflitos;
@@ -569,6 +582,18 @@ const editarReserva = async (req, res) => {
         });
     }
 
+    const escopo = req.body?.escopo ?? "esta";
+
+    if (!ESCOPOS_EDICAO.includes(escopo)) {
+        return res.status(400).json({
+            erro: "Escopo inválido. Use 'esta' ou 'seguintes'."
+        });
+    }
+
+    if (escopo === "seguintes") {
+        return editarSerie(req, res, id, dados);
+    }
+
     await comTransacao(async (conexao) => {
         const agora = await agoraNoBanco(conexao);
 
@@ -856,12 +881,51 @@ const estenderReserva = async (req, res) => {
 const cancelarReserva = async (req, res) => {
     const { id } = req.params;
 
+    const escopo = req.body?.escopo ?? "esta";
+
+    if (!ESCOPOS_CANCELAMENTO.includes(escopo)) {
+        return res.status(400).json({
+            erro: "Escopo inválido. Use 'esta', 'seguintes' ou 'todas'."
+        });
+    }
+
+    const [encontrada] = await db.query(
+        "SELECT id, data, serie_id FROM reservas WHERE id = ?",
+        [id]
+    );
+
+    if (encontrada.length === 0) {
+        return res.status(404).json({
+            erro: "Reserva não encontrada"
+        });
+    }
+
+    const reserva = encontrada[0];
+
     /*
         Só reservas ativas (AGENDADA ou STAND_BY) que ainda
         não terminaram podem ser canceladas.
 
+        Numa série, "seguintes" cancela esta data e as próximas;
+        "todas" cancela todas as datas que ainda não terminaram.
+        Datas que já passaram ficam como estão, no histórico.
+
         Fica registrado quem cancelou (usuário logado) e quando.
     */
+    let filtro = "id = ?";
+    let valores = [id];
+
+    if (escopo !== "esta" && reserva.serie_id) {
+        filtro =
+            escopo === "seguintes"
+                ? "serie_id = ? AND data >= ?"
+                : "serie_id = ?";
+        valores =
+            escopo === "seguintes"
+                ? [reserva.serie_id, reserva.data]
+                : [reserva.serie_id];
+    }
+
     const [result] = await db.query(
         `
             UPDATE reservas
@@ -869,28 +933,17 @@ const cancelarReserva = async (req, res) => {
                 status = 'CANCELADA',
                 cancelado_por = ?,
                 cancelado_em = NOW()
-            WHERE id = ?
+            WHERE ${filtro}
             AND status IN ('AGENDADA', 'STAND_BY')
             AND (
                 data > CURDATE()
                 OR (data = CURDATE() AND hora_fim > CURTIME())
             )
         `,
-        [req.usuario?.nome, id]
+        [req.usuario?.nome, ...valores]
     );
 
     if (result.affectedRows === 0) {
-        const [existe] = await db.query(
-            "SELECT id FROM reservas WHERE id = ?",
-            [id]
-        );
-
-        if (existe.length === 0) {
-            return res.status(404).json({
-                erro: "Reserva não encontrada"
-            });
-        }
-
         return res.status(409).json({
             erro: "CANCELAMENTO_NAO_PERMITIDO",
             mensagem:
@@ -899,7 +952,322 @@ const cancelarReserva = async (req, res) => {
     }
 
     res.json({
-        mensagem: "Reserva cancelada com sucesso"
+        mensagem:
+            result.affectedRows === 1
+                ? "Reserva cancelada com sucesso"
+                : `${result.affectedRows} reservas da série foram canceladas`,
+        canceladas: result.affectedRows
+    });
+};
+
+/* ================= Reservas recorrentes (séries) ================= */
+
+const ESCOPOS_EDICAO = ["esta", "seguintes"];
+const ESCOPOS_CANCELAMENTO = ["esta", "seguintes", "todas"];
+
+/*
+    Lê e valida { tipo, ate, excluir } da recorrência.
+    "excluir" são datas da série que a pessoa desmarcou no
+    calendário (ex.: feriado, sábado).
+*/
+const lerRecorrencia = (body = {}, dataInicial) => {
+    const recorrencia = body.recorrencia || {};
+    const { tipo, ate } = recorrencia;
+
+    if (!TIPOS_RECORRENCIA.includes(tipo)) {
+        return { erro: "Tipo de repetição inválido. Use DIARIA, SEMANAL ou MENSAL." };
+    }
+
+    if (!dataValida(ate)) {
+        return { erro: "Informe até quando a reserva se repete (AAAA-MM-DD)." };
+    }
+
+    if (ate < dataInicial) {
+        return { erro: "A data final da repetição deve ser depois da primeira data." };
+    }
+
+    if (ate > dataLimite(dataInicial)) {
+        return { erro: "A repetição pode durar no máximo 1 ano." };
+    }
+
+    const excluir = Array.isArray(recorrencia.excluir)
+        ? recorrencia.excluir.filter((d) => dataValida(d))
+        : [];
+
+    const datas = gerarDatas(dataInicial, tipo, ate).filter(
+        (d) => !excluir.includes(d)
+    );
+
+    if (datas.length === 0) {
+        return { erro: "Nenhuma data sobrou na repetição." };
+    }
+
+    return { tipo, ate, datas };
+};
+
+const motivoDeConflito = (conflitos) =>
+    conflitos.some((r) => r.empresa === "GREEN")
+        ? "Ocupada pela GREEN"
+        : "Ocupada por MV/Externo";
+
+/*
+    Para cada data da série diz se ela pode ser criada:
+    "livre", "ocupada" (com as reservas que batem) ou "passada".
+*/
+const avaliarDatasDaSerie = async (conexao, dados, datas) => {
+    const agora = await agoraNoBanco(conexao);
+
+    const avaliadas = [];
+
+    for (const data of datas) {
+        if (jaComecou(data, dados.hora_inicio, agora)) {
+            avaliadas.push({ data, situacao: "passada", motivo: "Horário já passou", conflitos: [] });
+            continue;
+        }
+
+        const conflitos = await buscarConflitos(conexao, { ...dados, data });
+
+        avaliadas.push(
+            conflitos.length > 0
+                ? { data, situacao: "ocupada", motivo: motivoDeConflito(conflitos), conflitos }
+                : { data, situacao: "livre", conflitos: [] }
+        );
+    }
+
+    return avaliadas;
+};
+
+const lerSerie = (req) => {
+    const dados = lerDadosReserva(req.body, req.usuario);
+
+    const erroValidacao = validarDadosReserva(dados);
+
+    if (erroValidacao) {
+        return { erro: erroValidacao };
+    }
+
+    const recorrencia = lerRecorrencia(req.body, dados.data);
+
+    if (recorrencia.erro) {
+        return { erro: recorrencia.erro };
+    }
+
+    return { dados, recorrencia };
+};
+
+/*
+    Prévia: mostra no formulário quais datas estão livres
+    antes de salvar. Não grava nada.
+*/
+const previaSerie = async (req, res) => {
+    const { dados, recorrencia, erro } = lerSerie(req);
+
+    if (erro) {
+        return res.status(400).json({ erro });
+    }
+
+    const datas = await avaliarDatasDaSerie(db, dados, recorrencia.datas);
+
+    res.json({ datas });
+};
+
+/*
+    Cria uma reserva comum para cada data livre da série.
+
+    Datas ocupadas ou que já passaram ficam de fora (a série
+    nunca toma o horário de ninguém, nem usa a prioridade da
+    GREEN). Cada data criada funciona como uma reserva normal:
+    pode ser editada, pausada ou cancelada sozinha.
+*/
+const criarSerie = async (req, res) => {
+    const { dados, recorrencia, erro } = lerSerie(req);
+
+    if (erro) {
+        return res.status(400).json({ erro });
+    }
+
+    const serieId = randomUUID();
+
+    const resultado = await comTransacao(async (conexao) => {
+        const avaliadas = await avaliarDatasDaSerie(conexao, dados, recorrencia.datas);
+
+        const livres = avaliadas.filter((d) => d.situacao === "livre");
+        const puladas = avaliadas
+            .filter((d) => d.situacao !== "livre")
+            .map(({ data, situacao, motivo }) => ({ data, situacao, motivo }));
+
+        if (livres.length === 0) {
+            throw new ErroRegra(409, {
+                erro: "SERIE_SEM_DATAS_LIVRES",
+                mensagem: "Nenhuma data da repetição está livre neste horário.",
+                puladas
+            });
+        }
+
+        const criadas = [];
+
+        for (const { data } of livres) {
+            const [result] = await conexao.query(
+                `
+                    INSERT INTO reservas
+                    (
+                        data,
+                        hora_inicio,
+                        hora_fim,
+                        responsavel,
+                        setor,
+                        marcado_por,
+                        empresa,
+                        motivo,
+                        status,
+                        serie_id,
+                        serie_tipo
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'AGENDADA', ?, ?)
+                `,
+                [
+                    data,
+                    dados.hora_inicio,
+                    dados.hora_fim,
+                    dados.responsavel,
+                    dados.setor,
+                    dados.marcado_por,
+                    dados.empresa,
+                    dados.motivo,
+                    serieId,
+                    recorrencia.tipo
+                ]
+            );
+
+            criadas.push({ id: result.insertId, data });
+        }
+
+        return { criadas, puladas };
+    });
+
+    res.status(201).json({
+        mensagem: `${resultado.criadas.length} reservas criadas`,
+        serie_id: serieId,
+        ...resultado
+    });
+};
+
+/*
+    Edita esta data e as próximas da série (mesmo horário,
+    responsável, setor, empresa e motivo). A data de cada
+    reserva não muda: para mudar o dia, edite só aquela data.
+
+    É tudo ou nada: se o novo horário bater com outra reserva
+    em alguma data, nada é alterado e a resposta diz quais datas
+    estão ocupadas.
+*/
+const editarSerie = async (req, res, id, dados) => {
+    const total = await comTransacao(async (conexao) => {
+        const agora = await agoraNoBanco(conexao);
+
+        const reservaAtual = await buscarReservaParaAlterar(conexao, id);
+
+        if (!reservaAtual.serie_id) {
+            throw new ErroRegra(400, {
+                erro: "Esta reserva não faz parte de uma série."
+            });
+        }
+
+        if (dados.data !== reservaAtual.data) {
+            throw new ErroRegra(400, {
+                erro: "Para mudar o dia, altere só esta data. Na série inteira só o horário e os dados mudam."
+            });
+        }
+
+        const [ocorrencias] = await conexao.query(
+            `
+                SELECT *
+                FROM reservas
+                WHERE serie_id = ?
+                AND data >= ?
+                AND status IN ('AGENDADA', 'STAND_BY')
+                ORDER BY data ASC
+                FOR UPDATE
+            `,
+            [reservaAtual.serie_id, reservaAtual.data]
+        );
+
+        const alvo = ocorrencias.filter(
+            (r) => !jaTerminou(r.data, r.hora_fim, agora)
+        );
+
+        // A própria reserva aberta segue as regras de sempre
+        validarEdicao(reservaAtual, dados, agora);
+
+        const idsDaSerie = alvo.map((r) => r.id);
+        const ocupadas = [];
+
+        for (const ocorrencia of alvo) {
+            const dadosOcorrencia = { ...dados, data: ocorrencia.data };
+
+            if (ocorrencia.id !== reservaAtual.id) {
+                validarEdicao(ocorrencia, dadosOcorrencia, agora);
+            }
+
+            if (ocorrencia.status === "STAND_BY") {
+                continue;
+            }
+
+            const conflitos = await buscarConflitos(conexao, {
+                ...dadosOcorrencia,
+                ignorarIds: idsDaSerie
+            });
+
+            if (conflitos.length > 0) {
+                ocupadas.push({
+                    data: ocorrencia.data,
+                    motivo: motivoDeConflito(conflitos)
+                });
+            }
+        }
+
+        if (ocupadas.length > 0) {
+            throw new ErroRegra(409, {
+                erro: "SERIE_CONFLITO",
+                mensagem:
+                    "O novo horário bate com outras reservas em algumas datas. Nada foi alterado.",
+                ocupadas
+            });
+        }
+
+        await conexao.query(
+            `
+                UPDATE reservas
+                SET
+                    hora_inicio = ?,
+                    hora_fim = ?,
+                    responsavel = ?,
+                    setor = ?,
+                    empresa = ?,
+                    motivo = ?,
+                    hora_fim_prevista = NULL
+                WHERE id IN (?)
+            `,
+            [
+                dados.hora_inicio,
+                dados.hora_fim,
+                dados.responsavel,
+                dados.setor,
+                dados.empresa,
+                dados.motivo,
+                idsDaSerie
+            ]
+        );
+
+        return idsDaSerie.length;
+    });
+
+    res.json({
+        mensagem:
+            total === 1
+                ? "Reserva atualizada com sucesso"
+                : `${total} reservas da série foram atualizadas`,
+        atualizadas: total
     });
 };
 
@@ -913,5 +1281,7 @@ module.exports = {
     retomarReserva,
     encerrarReserva,
     estenderReserva,
-    cancelarReserva
+    cancelarReserva,
+    previaSerie,
+    criarSerie
 };

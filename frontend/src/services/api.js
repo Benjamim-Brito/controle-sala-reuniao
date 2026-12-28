@@ -4,11 +4,13 @@ export const API_BASE_URL =
   import.meta.env.VITE_API_URL || "http://localhost:3000";
 
 export class ApiError extends Error {
-  constructor(codigo, mensagem, reservas = []) {
+  constructor(codigo, mensagem, reservas = [], detalhes = {}) {
     super(mensagem || codigo);
     this.name = "ApiError";
     this.codigo = codigo;
     this.reservas = reservas;
+    // Corpo completo da resposta (ex.: datas ocupadas de uma série)
+    this.detalhes = detalhes;
   }
 }
 
@@ -45,7 +47,8 @@ async function request(path, options = {}) {
       throw new ApiError(
         data.erro,
         data.mensagem || data.erro,
-        data.reservas || []
+        data.reservas || [],
+        data
       );
     }
 
@@ -99,9 +102,26 @@ export const reservasApi = {
     });
   },
 
-  cancelar(id) {
+  // escopo: "esta" | "seguintes" | "todas" (as duas últimas só em séries)
+  cancelar(id, escopo = "esta") {
     return request(`/reservas/${id}/cancelar`, {
       method: "PATCH",
+      body: JSON.stringify({ escopo }),
+    });
+  },
+
+  // Reserva recorrente: payload da reserva + recorrencia { tipo, ate, excluir }
+  criarSerie(payload) {
+    return request("/reservas/serie", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  previaSerie(payload) {
+    return request("/reservas/serie/previa", {
+      method: "POST",
+      body: JSON.stringify(payload),
     });
   },
 
