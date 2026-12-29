@@ -312,3 +312,43 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Calendário expandido (ano inteiro): ocupa o modal e o formulário some */
+.gp-resform-layout.is-expanded {
+  grid-template-columns: minmax(0, 1fr);
+}
+.gp-resform-agenda {
+  min-width: 0;
+}
+.gp-resform-layout.is-expanded .gp-resform-grid {
+  display: none;
+}
+.gp-resform-layout.is-expanded .gp-repeat-resumo-wrap {
+  max-width: 560px;
+}
+
+/* Aviso de feriado (não bloqueia) */
+.gp-resform-feriado {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 4px 10px;
+  border-radius: var(--gp-radius-pill);
+  background: var(--gp-status-standby-bg);
+  color: var(--gp-status-standby);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+.gp-repeat-feriados {
+  display: flex;
+  gap: 5px;
+  align-items: flex-start;
+  color: var(--gp-status-standby);
+  font-weight: 600;
+}
+.gp-repeat-feriados svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}

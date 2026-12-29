@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, AlertCircle, AlertTriangle, CircleCheck, Repeat } from "lucide-react";
+import { CalendarDays, AlertCircle, AlertTriangle, CircleCheck, Repeat, PartyPopper } from "lucide-react";
 import Modal from "../Modal";
 import CalendarPicker from "../CalendarPicker/CalendarPicker";
 import { diasDaGrade, inicioDoMes } from "../../utils/calendario";
@@ -13,6 +13,7 @@ import {
   descreverSerie,
   gerarDatas,
 } from "../../utils/recorrencia";
+import { feriadoDe, nomeFeriado } from "../../utils/feriados";
 import { reservasApi } from "../../services/api";
 import { useAuth } from "../../context/AuthContext";
 import "./ReservationModal.css";
@@ -82,6 +83,7 @@ export default function ReservationModal({ open, mode = "create", reserva, onClo
   const [escopo, setEscopo] = useState("esta");
   const [previa, setPrevia] = useState(null);
   const [reservasDoMes, setReservasDoMes] = useState([]);
+  const [expandido, setExpandido] = useState(false);
 
   const daSerie = mode === "edit" && !!reserva?.serie_id;
   const repetindo = mode === "create" && !!repeticao.tipo;
@@ -96,6 +98,7 @@ export default function ReservationModal({ open, mode = "create", reserva, onClo
       setRepeticao(SEM_REPETICAO);
       setEscopo("esta");
       setPrevia(null);
+      setExpandido(false);
     }
   }, [open, reserva, mode]);
 
@@ -103,15 +106,18 @@ export default function ReservationModal({ open, mode = "create", reserva, onClo
   useEffect(() => {
     if (!open) return;
     const grade = diasDaGrade(mes);
+    const periodo = expandido
+      ? { data_inicio: `${mes.slice(0, 4)}-01-01`, data_fim: `${mes.slice(0, 4)}-12-31` }
+      : { data_inicio: grade[0], data_fim: grade[grade.length - 1] };
     let ativo = true;
     reservasApi
-      .listar({ data_inicio: grade[0], data_fim: grade[grade.length - 1] })
+      .listar(periodo)
       .then((lista) => ativo && setReservasDoMes(Array.isArray(lista) ? lista : []))
       .catch(() => ativo && setReservasDoMes([]));
     return () => {
       ativo = false;
     };
-  }, [open, mes]);
+  }, [open, mes, expandido]);
 
   const reservasPorDia = useMemo(() => {
     const mapa = {};
@@ -179,11 +185,16 @@ export default function ReservationModal({ open, mode = "create", reserva, onClo
     const ocupadas = valores.filter(([, m]) => m === "ocupada" || m === "passada").map(([d]) => d);
     const tiradas = valores.filter(([, m]) => m === "excluida").map(([d]) => d);
     const criadas = valores.length - ocupadas.length - tiradas.length;
-    return { criadas, ocupadas, tiradas };
+    // Feriados entre as datas que serão criadas (só aviso)
+    const feriados = valores
+      .filter(([d, m]) => m === "serie" && feriadoDe(d))
+      .map(([d]) => d);
+    return { criadas, ocupadas, tiradas, feriados };
   }, [marcas]);
 
   function escolherData(iso) {
     setField("data", iso);
+    setMes(inicioDoMes(iso));
     if (repeticao.tipo) {
       setRepeticao((prev) => {
         const ateValido = prev.ate >= iso && prev.ate <= dataLimite(iso);
@@ -356,7 +367,7 @@ export default function ReservationModal({ open, mode = "create", reserva, onClo
           </div>
         )}
 
-        <div className="gp-resform-layout">
+        <div className={`gp-resform-layout ${expandido ? "is-expanded" : ""}`}>
           <div className="gp-resform-agenda">
             <CalendarPicker
               value={form.data}
@@ -368,6 +379,8 @@ export default function ReservationModal({ open, mode = "create", reserva, onClo
               marcas={marcas}
               reservasPorDia={reservasPorDia}
               bloqueado={daSerie && escopo === "seguintes"}
+              expandido={expandido}
+              onExpandir={setExpandido}
             />
             {errors.data && <em className="gp-resform-erro">{errors.data}</em>}
 
@@ -384,6 +397,16 @@ export default function ReservationModal({ open, mode = "create", reserva, onClo
                           de fora: {datasCurtas(resumoSerie.ocupadas)}
                         </p>
                       )}
+                      {resumoSerie.feriados.length > 0 && (
+                        <p className="gp-repeat-feriados">
+                          <PartyPopper size={13} />
+                          {resumoSerie.feriados.length === 1 ? "1 data cai em feriado" : `${resumoSerie.feriados.length} datas caem em feriado`}:{" "}
+                          {resumoSerie.feriados
+                            .map((d) => `${formatDateBR(d).slice(0, 5)} (${feriadoDe(d).nome})`)
+                            .join(", ")}
+                          . Se a sala não for usada, clique na data para tirar.
+                        </p>
+                      )}
                       {resumoSerie.tiradas.length > 0 && (
                         <p>Você tirou: {datasCurtas(resumoSerie.tiradas)}</p>
                       )}
@@ -398,6 +421,11 @@ export default function ReservationModal({ open, mode = "create", reserva, onClo
             <div className="gp-field gp-field-full gp-resform-dia">
               <span>{repetindo ? "Primeira data" : "Data"}</span>
               <strong>{dataPorExtenso(form.data)}</strong>
+              {feriadoDe(form.data) && (
+                <span className="gp-resform-feriado">
+                  <PartyPopper size={13} /> Feriado: {nomeFeriado(feriadoDe(form.data))}. A reserva pode ser feita normalmente.
+                </span>
+              )}
             </div>
 
               {daSerie && (

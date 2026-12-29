@@ -232,3 +232,202 @@
 .gp-cal-back:hover {
   text-decoration: underline;
 }
+
+/* ===== Botão de expandir (ver o ano) ===== */
+.gp-cal-head {
+  gap: 8px;
+}
+.gp-cal-title {
+  flex: 1;
+  text-align: center;
+}
+.gp-cal-expand {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--gp-radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background var(--gp-transition), color var(--gp-transition), border-color var(--gp-transition);
+}
+.gp-cal-expand:hover,
+.gp-cal-expand[aria-pressed="true"] {
+  background: var(--bg-hover);
+  color: var(--accent-strong);
+  border-color: rgba(62, 233, 141, 0.5);
+}
+.gp-cal-head {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+}
+
+/* ===== Visão do ano ===== */
+.gp-cal-year {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px 16px;
+}
+.gp-cal-month {
+  padding: 8px 8px 6px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+}
+.gp-cal-month.is-current {
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+}
+.gp-cal-month-name {
+  display: block;
+  margin: 0 auto 4px;
+  border: none;
+  background: none;
+  font: inherit;
+  font-family: var(--gp-font-display);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.gp-cal-month-name:hover {
+  color: var(--accent-strong);
+  text-decoration: underline;
+}
+.gp-cal-grid.is-compact {
+  gap: 1px;
+}
+.gp-cal-grid.is-compact .gp-cal-dow {
+  font-size: 0.58rem;
+  padding: 0 0 3px;
+}
+.gp-cal-grid.is-compact .gp-cal-day {
+  min-height: 0;
+  border-radius: 7px;
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+.gp-cal-grid.is-compact .gp-cal-day.is-today::after {
+  display: none;
+}
+.gp-cal-grid.is-compact .gp-cal-day.is-today .gp-cal-num {
+  margin-top: 0;
+}
+.gp-cal-grid.is-compact .gp-cal-day.is-selected {
+  box-shadow: 0 3px 8px rgba(62, 233, 141, 0.35);
+}
+.gp-cal-vazio {
+  aspect-ratio: 1;
+}
+/* Dia com reserva na visão do ano: tracinho embaixo */
+.gp-cal-ocupado {
+  position: absolute;
+  bottom: 2px;
+  width: 9px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--text-muted);
+}
+.gp-cal-day.is-selected .gp-cal-ocupado {
+  background: var(--text-on-accent);
+}
+.gp-cal-ocupado-key {
+  position: static;
+  display: inline-block;
+}
+
+@media (max-width: 860px) {
+  .gp-cal-year {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@media (max-width: 620px) {
+  .gp-cal-year {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* ===== Feriados (só aviso, não bloqueia) ===== */
+.gp-cal-day.is-feriado::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gp-status-standby);
+  box-shadow: 0 0 0 2px var(--bg-surface-alt);
+}
+.gp-cal-day.is-feriado .gp-cal-num {
+  color: var(--gp-status-standby);
+  font-weight: 800;
+}
+.gp-cal-day.is-feriado.is-selected .gp-cal-num,
+.gp-cal-day.is-feriado.is-serie .gp-cal-num,
+.gp-cal-day.is-feriado.is-ocupada .gp-cal-num {
+  color: inherit;
+}
+.gp-cal-day.is-feriado.is-selected::before {
+  background: var(--text-on-accent);
+  box-shadow: none;
+}
+.gp-cal-grid.is-compact .gp-cal-day.is-feriado::before {
+  top: 1px;
+  right: 1px;
+  width: 4px;
+  height: 4px;
+  box-shadow: none;
+}
+.gp-cal-key-feriado {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gp-status-standby);
+}
+.gp-cal-feriados {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 10px 2px 0;
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+}
+.gp-cal-feriados li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.gp-cal-feriados strong {
+  color: var(--gp-status-standby);
+  font-variant-numeric: tabular-nums;
+}
+
+/* As grades encolhem para caber (sem isso a visão do ano estoura a largura) */
+.gp-cal-year {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.gp-cal-month,
+.gp-cal-grid {
+  min-width: 0;
+}
+.gp-cal-grid {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+@media (max-width: 860px) {
+  .gp-cal-year {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 620px) {
+  .gp-cal-year {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
