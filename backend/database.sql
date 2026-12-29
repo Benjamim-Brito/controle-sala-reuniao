@@ -37,5 +37,15 @@ CREATE TABLE IF NOT EXISTS reservas (
         'CANCELADA'
     ) NOT NULL DEFAULT 'AGENDADA',
 
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    -- Reserva recorrente: as datas da mesma série têm o mesmo serie_id
+    serie_id CHAR(36) NULL,
+    serie_tipo ENUM(
+        'DIARIA',
+        'SEMANAL',
+        'MENSAL'
+    ) NULL,
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    INDEX idx_reservas_serie (serie_id)
 );

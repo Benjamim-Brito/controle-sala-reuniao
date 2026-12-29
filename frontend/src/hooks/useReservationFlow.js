@@ -10,6 +10,15 @@ import {
 
 import { useToast } from "../context/ToastContext";
 
+import { formatDateBR } from "../utils/date";
+
+function listarDatas(datas) {
+  const curtas = datas.map((d) => formatDateBR(d).slice(0, 5));
+  return curtas.length > 8
+    ? `${curtas.slice(0, 8).join(", ")} e mais ${curtas.length - 8}`
+    : curtas.join(", ");
+}
+
 export function useReservationFlow({
   onChanged
 } = {}) {
@@ -109,14 +118,30 @@ export function useReservationFlow({
           formState.mode === "edit" &&
           formState.reserva
         ) {
-          await reservasApi.editar(
+          const resposta = await reservasApi.editar(
             formState.reserva.id,
             payload
           );
 
           toast.success(
-            "Reserva atualizada com sucesso."
+            resposta?.atualizadas > 1
+              ? `${resposta.atualizadas} reservas da série foram atualizadas.`
+              : "Reserva atualizada com sucesso."
           );
+        } else if (payload.recorrencia) {
+          const resposta = await reservasApi.criarSerie(payload);
+
+          const criadas = resposta.criadas?.length || 0;
+          const puladas = resposta.puladas || [];
+
+          if (puladas.length > 0) {
+            toast.warning(
+              `${criadas} reservas criadas. Ficaram de fora (horário ocupado ou já passado): ${listarDatas(puladas.map((p) => p.data))}.`,
+              { duration: 12000 }
+            );
+          } else {
+            toast.success(`${criadas} reservas criadas na repetição.`);
+          }
         } else {
           await reservasApi.criar(payload);
 
@@ -184,10 +209,20 @@ export function useReservationFlow({
           };
         }
 
-        const mensagem =
+        let mensagem =
           err instanceof ApiError
             ? err.message
             : "Não foi possível salvar a reserva. Tente novamente.";
+
+        // Série: diz quais datas atrapalharam
+        const datasOcupadas =
+          err instanceof ApiError
+            ? (err.detalhes?.ocupadas || err.detalhes?.puladas || []).map((d) => d.data)
+            : [];
+
+        if (datasOcupadas.length > 0) {
+          mensagem += ` Datas: ${listarDatas(datasOcupadas)}.`;
+        }
 
         toast.error(mensagem);
 
@@ -246,19 +281,23 @@ export function useReservationFlow({
       toast
     ]);
 
+  // escopo: "esta" | "seguintes" | "todas" (séries)
   const confirmCancel =
-    useCallback(async () => {
+    useCallback(async (escopo = "esta") => {
       if (!cancelTarget) return;
 
       setCancelling(true);
 
       try {
-        await reservasApi.cancelar(
-          cancelTarget.id
+        const resposta = await reservasApi.cancelar(
+          cancelTarget.id,
+          typeof escopo === "string" ? escopo : "esta"
         );
 
         toast.success(
-          "Reserva cancelada. Ela continua disponível no histórico."
+          resposta?.canceladas > 1
+            ? `${resposta.canceladas} reservas da série foram canceladas. Elas continuam no histórico.`
+            : "Reserva cancelada. Ela continua disponível no histórico."
         );
 
         setCancelTarget(null);

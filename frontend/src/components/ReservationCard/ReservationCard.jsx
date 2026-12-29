@@ -1,4 +1,4 @@
-import { Clock3, User, Building2 } from "lucide-react";
+import { Clock3, User, Building2, Repeat } from "lucide-react";
 import { StatusBadge, EmpresaBadge } from "../StatusBadge/StatusBadge";
 import { formatTime } from "../../utils/date";
 import "./ReservationCard.css";
@@ -13,6 +13,7 @@ export default function ReservationCard({ reserva, onClick, compact = false }) {
       <div className="gp-rescard-time">
         <Clock3 size={14} />
         {formatTime(reserva.hora_inicio)} — {formatTime(reserva.hora_fim)}
+        {reserva.serie_id && <Repeat size={12} className="gp-rescard-serie" aria-label="Reserva que se repete" />}
       </div>
 
       <div className="gp-rescard-body">

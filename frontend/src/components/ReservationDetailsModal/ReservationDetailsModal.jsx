@@ -12,7 +12,8 @@ import {
   PlayCircle,
   UserCheck,
   CircleStop,
-  TimerReset
+  TimerReset,
+  Repeat
 } from "lucide-react";
 
 import Modal from "../Modal";
@@ -35,6 +36,8 @@ import {
 import { reservasApi } from "../../services/api";
 
 import { STATUS } from "../../utils/status";
+
+import { descreverSerie } from "../../utils/recorrencia";
 
 import "./ReservationDetailsModal.css";
 
@@ -202,6 +205,17 @@ export default function ReservationDetailsModal({
               {formatDateBR(reserva.data)}
             </span>
           </div>
+
+
+          {reserva.serie_id && (
+            <div className="gp-details-row">
+              <Repeat size={16} />
+
+              <span>
+                {descreverSerie(reserva.serie_tipo, reserva.data)}
+              </span>
+            </div>
+          )}
 
 
           <div className="gp-details-row">
